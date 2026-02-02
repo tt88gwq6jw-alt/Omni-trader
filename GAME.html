@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>OMNI-TRADER: PRO PNL TRACKER</title>
+    <style>
+        :root { --bull: #008a00; --bear: #d30000; --bot-color: #8a2be2; --rank-gold: #b8860b; }
+        body { background: #f0f2f5; color: #1a1a1a; font-family: 'Segoe UI', sans-serif; margin: 0; display: flex; height: 100vh; overflow: hidden; }
+        
+        #start-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #fff; z-index: 999; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+        .start-btn { padding: 20px 60px; font-size: 24px; font-weight: 900; background: #1a1a1a; color: white; border: none; cursor: pointer; border-radius: 8px; }
+
+        #game-ui { display: none; width: 100%; height: 100vh; flex-direction: column; }
+        #rank-container { width: 100%; height: 35px; background: #fff; border-bottom: 1px solid #ddd; display: flex; align-items: center; padding: 0 20px; box-sizing: border-box; }
+        #xp-bar-bg { flex-grow: 1; height: 8px; background: #eee; margin: 0 15px; border-radius: 4px; overflow: hidden; }
+        #xp-bar-fill { width: 0%; height: 100%; background: var(--bull); transition: 0.5s; }
+
+        #main-layout { display: flex; flex-grow: 1; overflow: hidden; }
+        #market-panel { width: 60%; border-right: 1px solid #ddd; padding: 20px; display: flex; flex-direction: column; background: #fff; }
+        #stats-panel { width: 40%; padding: 20px; background: #f8f9fa; overflow-y: auto; }
+
+        #news-banner { background: #1a1a1a; color: #fff; padding: 10px; margin-bottom: 10px; font-weight: 900; font-size: 11px; border-left: 5px solid var(--bull); border-radius: 4px; }
+        #chart-wrapper { width: 100%; height: 300px; border: 1px solid #ccc; background: #ffffff; margin-bottom: 10px; border-radius: 4px; position: relative; }
+        canvas { width: 100%; height: 100%; }
+
+        .tab-btn { flex: 1; padding: 12px; cursor: pointer; border: 1px solid #ddd; background: #fff; font-weight: bold; }
+        .tab-btn.active { background: #1a1a1a; color: #fff; }
+
+        .trade-btn { padding: 14px; border: none; font-weight: 900; cursor: pointer; border-radius: 4px; }
+        .info-box { border: 1px solid #ddd; background: #fff; padding: 12px; margin-top: 10px; border-radius: 8px; }
+        
+        /* NEW: TRADE HISTORY STYLING */
+        #pnl-history { height: 120px; overflow-y: auto; font-size: 11px; border-top: 1px solid #eee; margin-top: 5px; }
+        .history-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #f9f9f9; }
+
+        #log-container { height: 60px; background: #1a1a1a; color: #0f0; padding: 10px; font-family: monospace; font-size: 10px; overflow-y: auto; margin-top: 10px; border-radius: 4px; }
+        #loan-ui { background: #ffebeb; border: 1px solid #ffcccc; padding: 10px; margin-top: 10px; display: none; border-radius: 5px; }
+    </style>
+</head>
+<body>
+
+<div id="start-overlay">
+    <h1 style="font-size: 50px; margin: 0;">OMNI<span style="color:var(--bull)">TRADER</span></h1>
+    <p style="color: #888; margin-bottom: 30px;">V34.0: PERFORMANCE TRACKER ACTIVE</p>
+    <button class="start-btn" onclick="initGame()">INITIALIZE TERMINAL</button>
+</div>
+
+<div id="game-ui">
+    <div id="rank-container">
+        <div id="rank-text" style="font-size:12px; font-weight:900;">RANK: NEWBIE</div>
+        <div id="xp-bar-bg"><div id="xp-bar-fill"></div></div>
+        <div id="next-rank" style="font-size:10px; color:#999;">NEXT: $5,000</div>
+    </div>
+
+    <div id="main-layout">
+        <div id="market-panel">
+            <div style="display:flex; gap:5px; margin-bottom:10px;">
+                <button id="tab-CRYPTO" class="tab-btn active" onclick="switchAsset('CRYPTO')">₿ CRYPTO</button>
+                <button id="tab-GOLD" class="tab-btn" onclick="switchAsset('GOLD')">📀 GOLD</button>
+                <button id="tab-STOCKS" class="tab-btn" onclick="switchAsset('STOCKS')">📊 STOCKS</button>
+            </div>
+            
+            <div id="news-banner">MARKET INFO: SCANNING FOR VOLATILITY...</div>
+            
+            <div id="chart-wrapper">
+                <div style="position:absolute; top:10px; right:10px; z-index:10;">
+                    <button class="zoom-btn" onclick="zoom(1.2)">+</button>
+                    <button class="zoom-btn" onclick="zoom(0.8)">-</button>
+                </div>
+                <canvas id="candleChart"></canvas>
+            </div>
+            
+            <div id="live-pl" style="font-size: 30px; font-weight: 900; text-align: center; margin-bottom:10px;">$0.00</div>
+
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                <button class="trade-btn" style="background:var(--bull); color:#fff;" onclick="buyTrade()">BUY LONG</button>
+                <button class="trade-btn" style="background:#1a1a1a; color:#fff;" onclick="shortTrade()">OPEN SHORT</button>
+                <button class="trade-btn" style="background:#eee; color:#333;" onclick="liquidateLong()">SELL LONG</button>
+                <button class="trade-btn" style="background:var(--bear); color:#fff;" onclick="liquidateShort()">COVER SHORT</button>
+            </div>
+        </div>
+
+        <div id="stats-panel">
+            <div id="cash" style="font-size: 35px; font-weight: 900; text-align: center; border-bottom: 2px solid #eee; padding-bottom: 10px;">$1,000</div>
+            
+            <div class="info-box" style="border-top: 4px solid #333;">
+                <div style="font-size: 11px; font-weight: 900; display: flex; justify-content: space-between;">
+                    <span>TRADE PERFORMANCE</span>
+                    <span id="win-rate" style="color:var(--bull)">Win Rate: 0%</span>
+                </div>
+                <div id="pnl-history">
+                    <div style="color:#aaa; text-align:center; margin-top:40px;">No trades closed yet.</div>
+                </div>
+            </div>
+
+            <div class="info-box" style="border-left: 5px solid var(--bull);">
+                <div style="font-size: 11px; font-weight: bold;">BANK LOANS</div>
+                <input type="number" id="loan-amount" placeholder="Max $5000" style="width:100%; margin-top:5px; padding:5px;">
+                <button onclick="takeLoan()" style="width:100%; margin-top:5px; background:var(--bull); color:white; border:none; padding:8px; cursor:pointer;">APPLY</button>
+                <div id="loan-ui">
+                    <span id="loan-timer" style="color:red; font-weight:bold;">05:00</span>
+                    <button onclick="repayLoan()" style="float:right;">REPAY</button>
+                </div>
+            </div>
+
+            <div class="info-box" style="border-left: 5px solid var(--bot-color);">
+                <div style="font-size: 11px; font-weight: bold; color:var(--bot-color);">BOT FARM</div>
+                <div id="active-bots"></div>
+                <button id="buy-bot-btn" class="bot-btn" onclick="purchaseBot()" style="width:100%; background:var(--bot-color); color:white; border:none; padding:8px; margin-top:5px;">BUY BOT ($10k)</button>
+            </div>
+
+            <div id="log-container"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let cash = 1000, botCount = 0, debt = 0, loanSec = 300, zoomLvl = 1, currentRank = 0;
+    let totalWins = 0, totalTrades = 0;
+    let botPrices = [10000, 15000, 30000, 50000, 100000];
+    let assets = {
+        'CRYPTO': { price: 400, history: [], entries: [], shorts: [], vol: 60 },
+        'GOLD': { price: 200, history: [], entries: [], shorts: [], vol: 15 },
+        'STOCKS': { price: 300, history: [], entries: [], shorts: [], vol: 35 }
+    };
+    let currentAsset = 'CRYPTO';
+    const canvas = document.getElementById('candleChart');
+    const ctx = canvas.getContext('2d');
+
+    function initGame() {
+        document.getElementById('start-overlay').style.display = 'none';
+        document.getElementById('game-ui').style.display = 'flex';
+        setInterval(updateMarket, 1000);
+        setInterval(botLogic, 1000);
+        setInterval(loanTick, 1000);
+        setInterval(triggerNews, 15000);
+    }
+
+    function zoom(val) { zoomLvl *= val; zoomLvl = Math.max(0.5, Math.min(2, zoomLvl)); }
+
+    function triggerNews() {
+        const news = ["FED RATE CUT!", "CRYPTO BAN IN RUMORS", "GOLD DEMAND SPIKES", "TECH EARNINGS OUT"];
+        document.getElementById('news-banner').innerText = "MARKET INFO: " + news[Math.floor(Math.random()*news.length)];
+    }
+
+    function updateMarket() {
+        let totalPL = 0;
+        for (let key in assets) {
+            let a = assets[key]; a.open = a.price;
+            a.price += (Math.random() - 0.5) * a.vol; a.price = Math.max(10, a.price);
+            a.history.push({ open: a.open, price: a.price }); if(a.history.length > 50) a.history.shift();
+            a.entries.forEach(t => { totalPL += (a.price - t.sp) * t.lev; });
+            a.shorts.forEach(t => { totalPL += (t.sp - a.price) * t.lev; });
+        }
+        document.getElementById('cash').innerText = "$" + Math.floor(cash).toLocaleString();
+        document.getElementById('live-pl').innerText = (totalPL >= 0 ? "+$" : "-$") + Math.abs(totalPL).toFixed(2);
+        document.getElementById('live-pl').style.color = totalPL >= 0 ? "var(--bull)" : "var(--bear)";
+        drawChart(); updateXP();
+    }
+
+    function drawChart() {
+        canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight;
+        let a = assets[currentAsset]; let vis = a.history.slice(-40); if(vis.length < 2) return;
+        let max = (Math.max(...vis.map(c=>c.price)) + 15) / zoomLvl;
+        let min = (Math.min(...vis.map(c=>c.price)) - 15) * zoomLvl;
+        let range = max - min; let spacing = canvas.width / 40;
+        ctx.strokeStyle = "#eee"; ctx.lineWidth = 1;
+        for(let i=1; i<6; i++) {
+            let y = (canvas.height/6)*i; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke();
+        }
+        vis.forEach((c, i) => {
+            let x = i * spacing;
+            let yO = canvas.height - ((c.open - min) / range * canvas.height);
+            let yC = canvas.height - ((c.price - min) / range * canvas.height);
+            ctx.fillStyle = c.price >= c.open ? "var(--bull)" : "var(--bear)";
+            ctx.fillRect(x, Math.min(yO, yC), spacing * 0.7, Math.max(Math.abs(yO-yC), 2));
+        });
+    }
+
+    // UPDATED LIQUIDATION LOGIC WITH HISTORY
+    function liquidateLong() {
+        let a = assets[currentAsset];
+        if(a.entries.length === 0) return;
+        a.entries.forEach(t => {
+            let pnl = (a.price - t.sp) * t.lev;
+            cash += t.sp + pnl;
+            addToHistory(currentAsset, "LONG", t.sp, a.price, pnl);
+        });
+        a.entries = [];
+    }
+
+    function liquidateShort() {
+        let a = assets[currentAsset];
+        if(a.shorts.length === 0) return;
+        a.shorts.forEach(t => {
+            let pnl = (t.sp - a.price) * t.lev;
+            cash += t.sp + pnl;
+            addToHistory(currentAsset, "SHORT", t.sp, a.price, pnl);
+        });
+        a.shorts = [];
+    }
+
+    function addToHistory(asset, type, entry, exit, pnl) {
+        totalTrades++;
+        if(pnl > 0) totalWins++;
+        const historyBox = document.getElementById('pnl-history');
+        if(totalTrades === 1) historyBox.innerHTML = ""; // Clear placeholder
+        
+        const row = document.createElement('div');
+        row.className = 'history-row';
+        row.innerHTML = `
+            <span><b>${asset}</b> (${type})</span>
+            <span>${entry.toFixed(0)} → ${exit.toFixed(0)}</span>
+            <span style="color:${pnl >= 0 ? 'var(--bull)' : 'var(--bear)'}; font-weight:bold;">
+                ${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}
+            </span>
+        `;
+        historyBox.prepend(row);
+        document.getElementById('win-rate').innerText = `Win Rate: ${Math.round((totalWins/totalTrades)*100)}%`;
+        addLog(`${type} CLOSED: $${pnl.toFixed(2)}`, pnl >= 0 ? 'var(--bull)' : 'var(--bear)');
+    }
+
+    function buyTrade() { 
+        let a = assets[currentAsset]; 
+        let lev = parseInt(document.getElementById('leverage-select')?.value || 1); 
+        if(cash >= a.price) { cash -= a.price; a.entries.push({ sp: a.price, lev: lev }); addLog(`BOUGHT ${currentAsset} at $${a.price.toFixed(0)}`); } 
+    }
+    function shortTrade() { 
+        let a = assets[currentAsset]; 
+        let lev = parseInt(document.getElementById('leverage-select')?.value || 1); 
+        if(cash >= a.price) { cash -= a.price; a.shorts.push({ sp: a.price, lev: lev }); addLog(`SHORTED ${currentAsset} at $${a.price.toFixed(0)}`); } 
+    }
+
+    function takeLoan() {
+        let amt = parseInt(document.getElementById('loan-amount').value);
+        if(amt > 5000 || debt > 0 || isNaN(amt)) return;
+        cash += amt; debt = amt * 1.15; loanSec = 300;
+        document.getElementById('loan-ui').style.display = 'block';
+    }
+    function loanTick() {
+        if(debt <= 0) return;
+        loanSec--;
+        let m = Math.floor(loanSec/60), s = loanSec%60;
+        document.getElementById('loan-timer').innerText = `DUE: ${m}:${s<10?'0'+s:s}`;
+        if(loanSec <= 0) { cash -= debt; debt = 0; document.getElementById('loan-ui').style.display = 'none'; }
+    }
+    function repayLoan() { if(cash >= debt) { cash -= debt; debt = 0; document.getElementById('loan-ui').style.display = 'none'; } }
+    function purchaseBot() { if(cash >= 10000 && botCount < 5) { cash -= 10000; botCount++; addLog("BOT PURCHASED!"); } }
+    function botLogic() { if(botCount > 0) cash += (botCount * (Math.random() * 10)); }
+    function updateXP() {
+        let targets = [5000, 50000, 500000, 5000000];
+        let prog = (cash / targets[currentRank]) * 100;
+        document.getElementById('xp-bar-fill').style.width = Math.min(prog, 100) + "%";
+        if(cash >= targets[currentRank] && currentRank < 3) { currentRank++; document.getElementById('rank-text').innerText = "RANK: PRO"; }
+    }
+    function switchAsset(n) { currentAsset = n; document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active')); document.getElementById('tab-'+n).classList.add('active'); }
+    function addLog(m, c="#0f0") { let l = document.getElementById('log-container'); let e = document.createElement('div'); e.style.color = c; e.innerHTML = `> ${m}`; l.prepend(e); }
+</script>
+</body>
+</html>
